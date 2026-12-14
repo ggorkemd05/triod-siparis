@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Triod Siparişler</title>
 <meta name="theme-color" content="#1f1b16">
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -28,6 +30,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .hrow{max-width:760px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:10px}
 .brand{font-weight:700;letter-spacing:.02em;flex:1}
+.logo{height:46px;width:auto;display:block}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .logo{filter:invert(1)}}
+:root[data-theme="dark"] .logo{filter:invert(1)}
 .brand small{display:block;font-weight:500;color:var(--muted);font-size:12px}
 .tabs{display:flex;gap:6px;max-width:760px;margin:0 auto;padding:0 16px 10px}
 .tab{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
@@ -92,7 +97,8 @@ textarea{min-height:70px;resize:vertical}
 <div id="appView">
   <header>
     <div class="hrow">
-      <div class="brand">Triod Atelier<small>Sipariş ve üretim takibi</small></div>
+      <img class="logo" src="logo.png" alt="Triod Atelier">
+      <div class="brand">Sipariş ve üretim<small>Triod Atelier</small></div>
     </div>
     <div class="tabs">
       <button class="tab on" data-tab="list">Siparişler</button>
