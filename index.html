@@ -6,7 +6,10 @@
 <title>Triod Siparişler</title>
 <meta name="theme-color" content="#1f1b16">
 <link rel="icon" href="logo.png">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Triod Sipariş">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -99,6 +102,7 @@ textarea{min-height:70px;resize:vertical}
     <div class="hrow">
       <img class="logo" src="logo.png" alt="Triod Atelier">
       <div class="brand">Sipariş ve üretim<small>Triod Atelier</small></div>
+      <button class="btn ghost small" id="pushBtn" style="display:none">🔔 Bildirimleri aç</button>
     </div>
     <div class="tabs">
       <button class="tab on" data-tab="list">Siparişler</button>
@@ -188,6 +192,43 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => Number(n).toLocaleString('tr-TR',{minimumFractionDigits:0,maximumFractionDigits:2}) + ' ₺';
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); }
+
+
+/* ---------- PUSH ---------- */
+const VAPID_PUBLIC = 'BKwNjX94tgqulGQx1YwE7eejhpn_6HtaHaxwxx6Q9GHMpe1ZsyZM7YwJ8K1Pb4LVMdiqd0C-gJKeBq_HLqle-IQ';
+let myEndpoint = null;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function b64ToU8(b){ const p='='.repeat((4-b.length%4)%4); const s=atob((b+p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from([...s].map(c=>c.charCodeAt(0))); }
+async function saveSub(sub){
+  const j = sub.toJSON(); myEndpoint = j.endpoint;
+  await sb.from('push_subscriptions').upsert({ endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth });
+}
+function pushUI(state){
+  const b=$('#pushBtn'); b.style.display='';
+  if (state==='on'){ b.textContent='🔔 Açık'; b.disabled=true; }
+  else if (state==='denied'){ b.textContent='🔕 Engelli'; b.disabled=false; }
+  else { b.textContent='🔔 Bildirimleri aç'; b.disabled=false; }
+}
+async function initPush(){
+  if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.register('sw.js');
+  if (!('PushManager' in window)) { if (isIOS && !standalone) { $('#pushBtn').style.display=''; $('#pushBtn').textContent='🔔 Bildirim'; } return; }
+  const sub = await reg.pushManager.getSubscription();
+  if (sub && Notification.permission==='granted'){ await saveSub(sub); pushUI('on'); }
+  else pushUI(Notification.permission==='denied'?'denied':'off');
+}
+$('#pushBtn').onclick = async () => {
+  if (isIOS && !standalone) return toast('iPhone\'da önce Paylaş → Ana Ekrana Ekle, sonra uygulamayı ana ekrandan aç');
+  if (Notification.permission==='denied') return toast('Bildirimler tarayıcı ayarlarından engellenmiş');
+  try{
+    const perm = await Notification.requestPermission();
+    if (perm!=='granted') return pushUI(perm==='denied'?'denied':'off');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:b64ToU8(VAPID_PUBLIC) });
+    await saveSub(sub); pushUI('on'); toast('Bildirimler açıldı');
+  }catch(e){ toast('Bildirim açılamadı: '+e.message); }
+};
 
 /* ---------- TABS ---------- */
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
@@ -288,7 +329,7 @@ $('#saveBtn').onclick = async () => {
   const { data: order, error } = await sb.from('orders').insert({
     kind: form.kind, customer_name:name, phone:$('#fPhone').value.trim()||null,
     email:$('#fEmail').value.trim()||null, address:$('#fAddr').value.trim()||null,
-    note:$('#fNote').value.trim()||null, payment_type, cod_amount:cod
+    note:$('#fNote').value.trim()||null, payment_type, cod_amount:cod, source_endpoint: myEndpoint
   }).select().single();
   if (error){ $('#saveBtn').disabled=false; return toast('Kaydedilemedi: '+error.message); }
   const rows = items.map(it => {
@@ -434,7 +475,7 @@ async function setStatus(id, status){
   if (error){ o.status=prev; renderOrders(); toast('Güncellenemedi'); }
 }
 
-loadProducts(); loadOrders(); subscribe();
+loadProducts(); loadOrders(); subscribe(); initPush().catch(()=>{});
 </script>
 </body>
 </html>
