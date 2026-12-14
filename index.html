@@ -89,26 +89,10 @@ textarea{min-height:70px;resize:vertical}
 </head>
 <body>
 
-<div id="loginView" class="wrap hidden">
-  <div class="login card">
-    <div class="brand" style="font-size:20px">Triod Atelier<small>Sipariş ve üretim takibi</small></div>
-    <label>E-posta</label>
-    <input id="lEmail" type="email" autocomplete="username" placeholder="triodatelier@gmail.com">
-    <label>Şifre</label>
-    <input id="lPass" type="password" autocomplete="current-password">
-    <div style="height:14px"></div>
-    <button class="btn" id="lBtn">Giriş yap</button>
-    <div style="height:8px"></div>
-    <button class="btn ghost" id="sBtn">İlk kez mi? Hesap oluştur</button>
-    <p class="muted" id="lMsg" style="font-size:13px"></p>
-  </div>
-</div>
-
-<div id="appView" class="hidden">
+<div id="appView">
   <header>
     <div class="hrow">
-      <div class="brand">Triod Atelier<small id="who"></small></div>
-      <button class="btn ghost small" id="outBtn">Çıkış</button>
+      <div class="brand">Triod Atelier<small>Sipariş ve üretim takibi</small></div>
     </div>
     <div class="tabs">
       <button class="tab on" data-tab="list">Siparişler</button>
@@ -198,35 +182,6 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => Number(n).toLocaleString('tr-TR',{minimumFractionDigits:0,maximumFractionDigits:2}) + ' ₺';
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); }
-
-/* ---------- AUTH ---------- */
-async function boot(){
-  const { data:{ session } } = await sb.auth.getSession();
-  session ? enter(session) : showLogin();
-  sb.auth.onAuthStateChange((ev, s) => { if (ev==='SIGNED_IN' && s) enter(s); if (ev==='SIGNED_OUT') showLogin(); });
-}
-function showLogin(){ $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden'); }
-let entered = false;
-async function enter(session){
-  $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
-  $('#who').textContent = session.user.email;
-  if (entered) return; entered = true;
-  const { data: ok } = await sb.rpc('is_allowed');
-  if (!ok){ $('#orders').innerHTML = '<div class="empty">Bu hesabın erişim izni yok. Ekibe eklenmesi gerekiyor.</div>'; return; }
-  loadProducts(); loadOrders(); subscribe();
-}
-$('#lBtn').onclick = async () => {
-  $('#lMsg').textContent = '';
-  const { error } = await sb.auth.signInWithPassword({ email:$('#lEmail').value.trim(), password:$('#lPass').value });
-  if (error) $('#lMsg').textContent = error.message.includes('confirm') ? 'Önce e-postana gelen onay bağlantısına tıkla.' : 'Giriş yapılamadı: ' + error.message;
-};
-$('#sBtn').onclick = async () => {
-  const email=$('#lEmail').value.trim(), password=$('#lPass').value;
-  if (!email || password.length<6){ $('#lMsg').textContent='E-posta ve en az 6 karakterli şifre gir.'; return; }
-  const { error } = await sb.auth.signUp({ email, password, options:{ emailRedirectTo: location.href.split('#')[0] } });
-  $('#lMsg').textContent = error ? error.message : 'Hesap oluşturuldu. E-postana gelen onay bağlantısına tıkla, sonra giriş yap.';
-};
-$('#outBtn').onclick = () => { entered=false; sb.auth.signOut(); };
 
 /* ---------- TABS ---------- */
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
@@ -405,7 +360,7 @@ function orderCard(o){
     <div class="head">
       <div style="flex:1;min-width:0">
         <div class="name">${esc(o.customer_name)}</div>
-        <div class="meta">#${o.id} · ${date}${o.created_by?` · ${esc(o.created_by.split('@')[0])}`:''}</div>
+        <div class="meta">#${o.id} · ${date}</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
         <span class="badge" style="background:var(--${o.status})">${STATUS_LABEL[o.status]}</span>
@@ -473,7 +428,7 @@ async function setStatus(id, status){
   if (error){ o.status=prev; renderOrders(); toast('Güncellenemedi'); }
 }
 
-boot();
+loadProducts(); loadOrders(); subscribe();
 </script>
 </body>
 </html>
