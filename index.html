@@ -93,6 +93,14 @@ textarea{min-height:70px;resize:vertical}
 .count span{font-size:12px;color:var(--muted)}
 .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .login{max-width:380px;margin:60px auto 0}
+.editbar{display:flex;align-items:center;gap:8px;background:var(--soft);border-color:var(--accent)}
+.hint{font-size:13px;color:var(--hazir);margin-top:4px;min-height:0}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.prow:first-of-type{border-top:0}
+.prow .n{font-weight:700;font-size:18px;min-width:44px;text-align:right}
+.prow .o{font-size:12px;color:var(--muted)}
+.ptitle{display:flex;align-items:center;gap:10px}
+.ptitle img{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--line)}
 </style>
 </head>
 <body>
@@ -106,6 +114,7 @@ textarea{min-height:70px;resize:vertical}
     </div>
     <div class="tabs">
       <button class="tab on" data-tab="list">Siparişler</button>
+      <button class="tab" data-tab="prod">Üretim</button>
       <button class="tab" data-tab="new">+ Yeni sipariş</button>
     </div>
   </header>
@@ -119,8 +128,18 @@ textarea{min-height:70px;resize:vertical}
       <div id="orders"></div>
     </section>
 
+    <!-- PRODUCTION -->
+    <section id="tab-prod" class="hidden">
+      <p class="muted" style="font-size:13px;margin:12px 0 0">Yeni ve üretimdeki siparişlerde henüz işaretlenmemiş ürünler, desene göre toplandı.</p>
+      <div id="prodList"></div>
+    </section>
+
     <!-- NEW -->
     <section id="tab-new" class="hidden">
+      <div class="card editbar hidden" id="editBar">
+        <b style="flex:1" id="editTitle"></b>
+        <button class="btn ghost small" id="cancelEdit">Vazgeç</button>
+      </div>
       <div class="card">
         <label style="margin-top:0">Tür</label>
         <div class="seg" id="kindSeg">
@@ -130,7 +149,7 @@ textarea{min-height:70px;resize:vertical}
         <label>Ad soyad *</label>
         <input id="fName" autocomplete="off">
         <div class="row">
-          <div><label>Telefon</label><input id="fPhone" type="tel" inputmode="tel"></div>
+          <div><label>Telefon</label><input id="fPhone" type="tel" inputmode="tel"><div class="hint" id="phoneHint"></div></div>
           <div><label>E-posta</label><input id="fEmail" type="email"></div>
         </div>
         <label>Kargo adresi</label>
@@ -187,6 +206,7 @@ let products = [];
 let orders = [];
 let filter = 'aktif';
 let form = { kind:'siparis', pay:'odendi', items:[] };
+let editId = null, editOld = [];
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -233,8 +253,7 @@ $('#pushBtn').onclick = async () => {
 /* ---------- TABS ---------- */
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x===b));
-  $('#tab-list').classList.toggle('hidden', b.dataset.tab!=='list');
-  $('#tab-new').classList.toggle('hidden', b.dataset.tab!=='new');
+  ['list','prod','new'].forEach(t => $('#tab-'+t).classList.toggle('hidden', b.dataset.tab!==t));
   if (b.dataset.tab==='new' && form.items.length===0) addItem();
   window.scrollTo(0,0);
 });
@@ -268,12 +287,25 @@ function renderItems(){
   const groups = {};
   products.forEach(p => (groups[p.type||'Diğer'] ||= []).push(p));
   box.innerHTML = form.items.map((it,i) => {
+    if (it.legacy) return `<div class="item">
+      <div class="top">
+        ${it.image ? `<img src="${esc(it.image)}&width=120" alt="">` : ''}
+        <div style="flex:1"><b>${esc(it.title)}</b>${it.variant?`<div class="muted" style="font-size:13px">${esc(it.variant)}</div>`:''}<div class="muted" style="font-size:12px">Bu ürün mağazada artık yok, olduğu gibi kalacak</div></div>
+        <button class="x" data-del="${i}" title="Kaldır">×</button>
+      </div>
+      <label>Adet</label>
+      <div class="qty">
+        <button data-dq="${i}" data-d="-1">−</button>
+        <input data-q="${i}" type="number" inputmode="numeric" min="1" value="${it.qty}">
+        <button data-dq="${i}" data-d="1">+</button>
+      </div>
+    </div>`;
     const p = products.find(x=>x.id===it.pid);
     const opts = p ? p.options.map(o => `
       <div><label>${esc(o.name)}</label>
       <select data-i="${i}" data-opt="${esc(o.name)}">
         <option value="">Seç</option>
-        ${o.values.map(v=>`<option ${it.opts[o.name]===v?'selected':''}>${esc(v)}</option>`).join('')}
+        ${[...o.values, ...(it.opts[o.name] && !o.values.includes(it.opts[o.name]) ? [it.opts[o.name]] : [])].map(v=>`<option ${it.opts[o.name]===v?'selected':''}>${esc(v)}</option>`).join('')}
       </select></div>`).join('') : '';
     return `<div class="item">
       <div class="top">
@@ -302,6 +334,8 @@ function renderItems(){
 
 function resetForm(){
   form = { kind:'siparis', pay:'odendi', items:[] };
+  editId = null; editOld = [];
+  $('#editBar').classList.add('hidden'); $('#saveBtn').textContent = 'Siparişi kaydet'; $('#phoneHint').textContent = '';
   ['#fName','#fPhone','#fEmail','#fAddr','#fNote','#fCod'].forEach(s=>$(s).value='');
   $('#kindSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v==='siparis'));
   $('#paySeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v==='odendi'));
@@ -312,9 +346,9 @@ function resetForm(){
 $('#saveBtn').onclick = async () => {
   const name = $('#fName').value.trim();
   if (!name) return toast('Ad soyad gerekli');
-  const items = form.items.filter(it=>it.pid);
+  const items = form.items.filter(it=>it.pid || it.legacy);
   if (!items.length) return toast('En az bir ürün seç');
-  for (const it of items){
+  for (const it of items.filter(it=>!it.legacy)){
     const p = products.find(x=>x.id===it.pid);
     const missing = p.options.find(o=>!it.opts[o.name]);
     if (missing) return toast(`${p.title}: ${missing.name} seç`);
@@ -325,20 +359,46 @@ $('#saveBtn').onclick = async () => {
     cod = parseFloat(String($('#fCod').value).replace(',','.'));
     if (!(cod>=0)) return toast('Kapıda ödeme tutarını yaz');
   }
+  const fields = {
+    kind: form.kind, customer_name:name, phone:$('#fPhone').value.trim()||null,
+    email:$('#fEmail').value.trim()||null, address:$('#fAddr').value.trim()||null,
+    note:$('#fNote').value.trim()||null, payment_type, cod_amount:cod
+  };
+  const toRows = (orderId) => {
+    const pool = [...editOld];
+    return items.map(it => {
+      let row;
+      if (it.legacy) row = { product_id:it.productId||null, product_title:it.title, variant_title:it.variant||null, image_url:it.image||null };
+      else { const p = products.find(x=>x.id===it.pid);
+        row = { product_id:p.id, product_title:p.title, variant_title:p.options.map(o=>it.opts[o.name]).join(' / ')||null, image_url:p.image }; }
+      const k = pool.findIndex(o => o.product_title===row.product_title && (o.variant_title||null)===row.variant_title);
+      const done = k>=0 ? pool.splice(k,1)[0].done : false;
+      return { ...row, order_id:orderId, quantity:it.qty, done };
+    });
+  };
   $('#saveBtn').disabled = true;
+  if (editId){
+    const id = editId;
+    const { error: eu } = await sb.from('orders').update(fields).eq('id', id);
+    if (eu){ $('#saveBtn').disabled=false; return toast('Güncellenemedi: '+eu.message); }
+    const { error: ed } = await sb.from('order_items').delete().eq('order_id', id);
+    if (ed){ $('#saveBtn').disabled=false; return toast('Ürünler güncellenemedi: '+ed.message); }
+    const { error: ei } = await sb.from('order_items').insert(toRows(id));
+    $('#saveBtn').disabled = false;
+    if (ei) return toast('Ürünler kaydedilemedi: '+ei.message);
+    toast(`#${id} güncellendi`);
+    resetForm();
+    document.querySelector('.tab[data-tab=list]').click();
+    loadOrders();
+    return;
+  }
   const { data: order, error } = await sb.from('orders').insert({
     kind: form.kind, customer_name:name, phone:$('#fPhone').value.trim()||null,
     email:$('#fEmail').value.trim()||null, address:$('#fAddr').value.trim()||null,
     note:$('#fNote').value.trim()||null, payment_type, cod_amount:cod, source_endpoint: myEndpoint
   }).select().single();
   if (error){ $('#saveBtn').disabled=false; return toast('Kaydedilemedi: '+error.message); }
-  const rows = items.map(it => {
-    const p = products.find(x=>x.id===it.pid);
-    return { order_id:order.id, product_id:p.id, product_title:p.title,
-      variant_title: p.options.map(o=>it.opts[o.name]).join(' / ') || null,
-      image_url:p.image, quantity:it.qty };
-  });
-  const { error: e2 } = await sb.from('order_items').insert(rows);
+  const { error: e2 } = await sb.from('order_items').insert(toRows(order.id));
   $('#saveBtn').disabled = false;
   if (e2) return toast('Ürünler kaydedilemedi: '+e2.message);
   toast(`#${order.id} kaydedildi`);
@@ -346,6 +406,71 @@ $('#saveBtn').onclick = async () => {
   document.querySelector('.tab[data-tab=list]').click();
   loadOrders();
 };
+
+/* ---------- EDIT ---------- */
+function setSeg(el, v){ el.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===v)); }
+function startEdit(o){
+  resetForm();
+  editId = o.id; editOld = o.order_items.map(i=>({ product_title:i.product_title, variant_title:i.variant_title, done:i.done }));
+  form.kind = o.kind; setSeg($('#kindSeg'), o.kind);
+  form.pay = o.payment_type==='kapida' ? 'kapida' : 'odendi'; setSeg($('#paySeg'), form.pay);
+  $('#payCard').classList.toggle('hidden', o.kind==='influencer');
+  $('#codWrap').classList.toggle('hidden', form.pay!=='kapida');
+  $('#fCod').value = o.cod_amount ?? '';
+  $('#fName').value = o.customer_name||''; $('#fPhone').value = o.phone||''; $('#fEmail').value = o.email||'';
+  $('#fAddr').value = o.address||''; $('#fNote').value = o.note||'';
+  form.items = [...o.order_items].sort((a,b)=>a.id-b.id).map(i => {
+    const p = products.find(x=>x.id===i.product_id) || products.find(x=>x.title===i.product_title);
+    if (!p) return { legacy:true, productId:i.product_id, title:i.product_title, variant:i.variant_title, image:i.image_url, qty:i.quantity };
+    const vals = (i.variant_title||'').split(' / '); const opts = {};
+    p.options.forEach((op,k)=>{ if (vals[k]) opts[op.name]=vals[k]; });
+    return { pid:p.id, opts, qty:i.quantity };
+  });
+  renderItems();
+  $('#editTitle').textContent = `#${o.id} ${o.customer_name} düzenleniyor`;
+  $('#editBar').classList.remove('hidden'); $('#saveBtn').textContent = 'Değişiklikleri kaydet';
+  document.querySelector('.tab[data-tab=new]').click();
+}
+$('#cancelEdit').onclick = () => { resetForm(); document.querySelector('.tab[data-tab=list]').click(); };
+
+/* ---------- RETURNING CUSTOMER ---------- */
+let phoneTimer, lastLookup = '';
+$('#fPhone').addEventListener('input', () => { clearTimeout(phoneTimer); phoneTimer = setTimeout(lookupPhone, 400); });
+async function lookupPhone(){
+  const d = $('#fPhone').value.replace(/\D/g,'').slice(-10);
+  if (d.length < 10){ $('#phoneHint').textContent=''; lastLookup=''; return; }
+  if (d===lastLookup) return; lastLookup = d;
+  let q = sb.from('orders').select('id,customer_name,email,address,created_at').eq('phone_digits', d).order('created_at',{ascending:false});
+  if (editId) q = q.neq('id', editId);
+  const { data } = await q;
+  if (!data?.length){ $('#phoneHint').textContent=''; return; }
+  const last = data[0];
+  if (!editId){
+    if (!$('#fName').value.trim()) $('#fName').value = last.customer_name||'';
+    if (!$('#fEmail').value.trim() && last.email) $('#fEmail').value = last.email;
+    if (!$('#fAddr').value.trim() && last.address) $('#fAddr').value = last.address;
+  }
+  $('#phoneHint').textContent = `Kayıtlı müşteri: ${last.customer_name} · ${data.length} sipariş`;
+}
+
+/* ---------- PRODUCTION ---------- */
+function renderProd(){
+  const groups = {};
+  orders.filter(o=>['yeni','uretimde'].includes(o.status)).forEach(o => o.order_items.filter(i=>!i.done).forEach(i => {
+    const g = groups[i.product_title] ||= { title:i.product_title, image:i.image_url, total:0, vars:{} };
+    const key = i.variant_title || 'Seçeneksiz';
+    const v = g.vars[key] ||= { qty:0, orders:new Set() };
+    v.qty += i.quantity; v.orders.add(o.id); g.total += i.quantity;
+  }));
+  const list = Object.values(groups).sort((a,b)=>b.total-a.total);
+  if (!list.length){ $('#prodList').innerHTML = '<div class="empty">Üretilecek ürün yok.</div>'; return; }
+  $('#prodList').innerHTML = list.map(g => `<div class="card">
+    <div class="ptitle">${g.image?`<img src="${esc(g.image)}&width=80" alt="">`:''}<b style="flex:1">${esc(g.title)}</b><span class="badge" style="background:var(--ink);color:var(--bg)">${g.total} adet</span></div>
+    <div style="margin-top:8px">${Object.entries(g.vars).sort((a,b)=>b[1].qty-a[1].qty).map(([k,v])=>`<div class="prow">
+      <div style="flex:1;min-width:0"><div>${esc(k)}</div><div class="o">${[...v.orders].sort((a,b)=>a-b).map(id=>'#'+id).join(', ')}</div></div>
+      <div class="n">×${v.qty}</div></div>`).join('')}</div>
+  </div>`).join('');
+}
 
 /* ---------- ORDERS LIST ---------- */
 async function loadOrders(){
@@ -367,7 +492,7 @@ function renderFilters(){
 $('#search').oninput = () => renderOrders();
 
 function renderOrders(){
-  renderFilters();
+  renderFilters(); renderProd();
   const c = s => orders.filter(o=>o.status===s).length;
   const pendingUnits = orders.filter(o=>['yeni','uretimde'].includes(o.status)).flatMap(o=>o.order_items).filter(i=>!i.done).reduce((a,i)=>a+i.quantity,0);
   $('#counts').innerHTML = `
@@ -425,6 +550,7 @@ function orderCard(o){
     ${o.note?`<div class="details" style="background:var(--soft);padding:8px 10px;border-radius:10px">📝 ${esc(o.note)}</div>`:''}
     <div class="statuses">
       ${STATUS.map(([k,l])=>`<button class="st" data-st="${k}" style="${k===o.status?`background:var(--${k});color:#fff;border-color:var(--${k})`:''}">${l}</button>`).join('')}
+      <button class="st" data-edit="${o.id}" style="margin-left:auto">✎ Düzenle</button>
     </div>
     ${o.status==='kargoda'||o.tracking_no?`<label>Kargo takip no</label><input data-track="${o.id}" value="${esc(o.tracking_no||'')}" placeholder="Takip numarası">`:''}
     <details style="margin-top:10px">
@@ -450,6 +576,7 @@ function bindOrderActions(){
     else if (o.status==='yeni') await setStatus(o.id,'uretimde');
     else renderOrders();
   });
+  root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => startEdit(orders.find(x=>x.id==b.dataset.edit)));
   root.querySelectorAll('[data-st]').forEach(b => b.onclick = () => setStatus(+b.closest('.order').dataset.id, b.dataset.st));
   root.querySelectorAll('[data-track]').forEach(inp => inp.onchange = async () => {
     const { error } = await sb.from('orders').update({tracking_no:inp.value.trim()||null}).eq('id',+inp.dataset.track);
